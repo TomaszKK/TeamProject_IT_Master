@@ -427,5 +427,6 @@
     "askAi": "Ask AI",
     "error": "Sorry, there was a problem getting the AI response. Please try again.",
     "success": "AI response received successfully!"
-  }
+  },
+  "routeMapDescription": "Courier route map showing all stops and optimal path."
 }

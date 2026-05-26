@@ -46,7 +46,10 @@ public class BruteForceRoutingStrategy implements RoutingStrategy {
             RouteStop clonedStop = new RouteStop();
             clonedStop.id = origStop.id;
             clonedStop.order = origStop.order;
+            clonedStop.route = null;
+            clonedStop.stopSequence = null;
             clonedStops.add(clonedStop);
+            solution.stops.add(clonedStop);
         }
 
         List<List<RouteStop>> courierAssignments = new ArrayList<>();
@@ -101,7 +104,6 @@ public class BruteForceRoutingStrategy implements RoutingStrategy {
                 courierLocations.put(courierIdx, targetLoc);
 
                 courierAssignments.get(courierIdx).add(stop);
-                solution.stops.add(stop); // Dodanie do finalnego rozwiązania
                 break;
             }
         }

@@ -450,5 +450,6 @@
     "askAi": "Zapytaj AI",
     "error": "Przepraszam, wystąpił problem z pobraniem odpowiedzi. Spróbuj ponownie.",
     "success": "Odpowiedź AI otrzymana pomyślnie!"
-  }
+  },
+  "routeMapDescription": "Podgląd trasy kuriera wraz z punktami odbioru i dostawy."
 }
