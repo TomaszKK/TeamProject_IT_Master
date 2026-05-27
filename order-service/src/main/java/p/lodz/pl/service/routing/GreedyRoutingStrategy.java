@@ -10,7 +10,6 @@ import p.lodz.pl.service.DailyRouteScheduler;
 import p.lodz.pl.util.Util;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +19,11 @@ public class GreedyRoutingStrategy implements RoutingStrategy {
 
     @Override
     public RoutePlan solve(RoutePlan problem) {
-        if (problem.routes == null || problem.routes.isEmpty() || problem.stops == null || problem.stops.isEmpty()) {
+
+        if (problem.routes == null
+                || problem.routes.isEmpty()
+                || problem.stops == null
+                || problem.stops.isEmpty()) {
             return problem;
         }
 
@@ -29,10 +32,18 @@ public class GreedyRoutingStrategy implements RoutingStrategy {
         solution.stops = new ArrayList<>();
 
         for (Route origRoute : problem.routes) {
+
             Route clonedRoute = new Route();
+
             clonedRoute.id = origRoute.id;
-            clonedRoute.maxCargoCapacity = origRoute.maxCargoCapacity != null ? origRoute.maxCargoCapacity : 0.0;
+
+            clonedRoute.maxCargoCapacity =
+                    origRoute.maxCargoCapacity != null
+                            ? origRoute.maxCargoCapacity
+                            : 0.0;
+
             clonedRoute.stops = new ArrayList<>();
+
             solution.routes.add(clonedRoute);
         }
 
@@ -41,14 +52,19 @@ public class GreedyRoutingStrategy implements RoutingStrategy {
             RouteStop clonedStop = new RouteStop();
             clonedStop.id = origStop.id;
             clonedStop.order = origStop.order;
-            solution.stops.add(clonedStop);
+            clonedStop.route = null;
+            clonedStop.stopSequence = null;
             unassignedStops.add(clonedStop);
+            solution.stops.add(clonedStop);
         }
 
         Map<Route, Location> currentCourierLocations = new HashMap<>();
         Map<Route, Integer> courierSequences = new HashMap<>();
         Map<Route, Double> routePeakLoad = new HashMap<>();
         Map<Route, Double> routeEndLoad = new HashMap<>();
+
+        Map<Route, Double> routeDistance = new HashMap<>();
+        Map<Route, Integer> routeStopsCount = new HashMap<>();
 
         Location depot = DailyRouteScheduler.createDepotLocation();
 
@@ -57,6 +73,8 @@ public class GreedyRoutingStrategy implements RoutingStrategy {
             courierSequences.put(cr, 0);
             routePeakLoad.put(cr, 0.0);
             routeEndLoad.put(cr, 0.0);
+            routeDistance.put(cr, 0.0);
+            routeStopsCount.put(cr, 0);
         }
 
         while (!unassignedStops.isEmpty()) {
@@ -71,38 +89,77 @@ public class GreedyRoutingStrategy implements RoutingStrategy {
                     continue;
                 }
 
-                Location currentLoc = currentCourierLocations.get(candidateRoute);
+                Location currentLoc =
+                        currentCourierLocations.get(candidateRoute);
 
                 for (RouteStop candidateStop : unassignedStops) {
-                    double orderWeight = 0.0;
-                    if (candidateStop.order != null && candidateStop.order.weight != null) {
-                        orderWeight = candidateStop.order.weight.doubleValue();
-                    }
 
-                    assert candidateStop.order != null;
-                    boolean isDelivery = DailyRouteScheduler.isDelivery(candidateStop.order);
-                    double predictedPeak = routePeakLoad.get(candidateRoute);
-                    double predictedEnd = routeEndLoad.get(candidateRoute);
+                    double orderWeight =
+                            candidateStop.order != null
+                                    && candidateStop.order.weight != null
+                                    ? candidateStop.order.weight.doubleValue()
+                                    : 0.0;
+
+                    boolean isDelivery =
+                            DailyRouteScheduler.isDelivery(candidateStop.order);
+
+                    double predictedPeak =
+                            routePeakLoad.get(candidateRoute);
+
+                    double predictedEnd =
+                            routeEndLoad.get(candidateRoute);
 
                     if (isDelivery) {
                         predictedPeak += orderWeight;
                     } else {
                         predictedEnd += orderWeight;
-                        predictedPeak = Math.max(predictedPeak, predictedEnd);
+                        predictedPeak =
+                                Math.max(predictedPeak, predictedEnd);
                     }
 
                     if (predictedPeak > maxCapacity) {
                         continue;
                     }
 
-                    Location candidateLoc = DailyRouteScheduler.getTargetLocation(candidateStop.order);
+                    Location candidateLoc =
+                            DailyRouteScheduler.getTargetLocation(
+                                    candidateStop.order);
+
                     double distance = 0.0;
+
                     if (currentLoc != null && candidateLoc != null) {
-                        distance = Util.calculateDistance(currentLoc, candidateLoc);
+                        distance =
+                                Util.calculateDistance(
+                                        currentLoc,
+                                        candidateLoc
+                                );
+                    }
+
+                    double distanceToDepot =
+                            candidateLoc != null
+                                    ? Util.calculateDistance(candidateLoc, depot)
+                                    : 0;
+
+                    double projectedDistance =
+                            routeDistance.get(candidateRoute)
+                                    + distance
+                                    + distanceToDepot;
+
+                    int projectedStops =
+                            routeStopsCount.get(candidateRoute) + 1;
+
+                    double projectedTimeMinutes =
+                            (projectedDistance / 1000.0) * 2.0
+                                    + (projectedStops * 10);
+
+                    if (projectedTimeMinutes > 480.0) {
+                        continue;
                     }
 
                     if (distance < minDistance) {
+
                         minDistance = distance;
+
                         bestRoute = candidateRoute;
                         bestStop = candidateStop;
                     }
@@ -110,32 +167,65 @@ public class GreedyRoutingStrategy implements RoutingStrategy {
             }
 
             if (bestStop == null || bestRoute == null) {
-                bestStop = unassignedStops.getFirst();
-
-                bestRoute = solution.routes.stream()
-                        .filter(r -> r.maxCargoCapacity > 0)
-                        .min(Comparator.comparingDouble(routePeakLoad::get))
-                        .orElse(null);
-
-                if (bestRoute == null) {
-                    break;
-                }
+                break;
             }
 
-            double addedWeight = 0.0;
-            if (bestStop.order != null && bestStop.order.weight != null) {
-                addedWeight = bestStop.order.weight.doubleValue();
-            }
-            assert bestStop.order != null;
-            boolean isDelivery = DailyRouteScheduler.isDelivery(bestStop.order);
+            double addedWeight =
+                    bestStop.order != null
+                            && bestStop.order.weight != null
+                            ? bestStop.order.weight.doubleValue()
+                            : 0.0;
+
+            boolean isDelivery =
+                    DailyRouteScheduler.isDelivery(bestStop.order);
 
             if (isDelivery) {
-                routePeakLoad.put(bestRoute, routePeakLoad.get(bestRoute) + addedWeight);
+
+                routePeakLoad.put(
+                        bestRoute,
+                        routePeakLoad.get(bestRoute) + addedWeight
+                );
+
             } else {
-                double newEndLoad = routeEndLoad.get(bestRoute) + addedWeight;
+
+                double newEndLoad =
+                        routeEndLoad.get(bestRoute) + addedWeight;
+
                 routeEndLoad.put(bestRoute, newEndLoad);
-                routePeakLoad.put(bestRoute, Math.max(routePeakLoad.get(bestRoute), newEndLoad));
+
+                routePeakLoad.put(
+                        bestRoute,
+                        Math.max(
+                                routePeakLoad.get(bestRoute),
+                                newEndLoad
+                        )
+                );
             }
+
+            Location bestCurrentLoc =
+                    currentCourierLocations.get(bestRoute);
+
+            Location bestTargetLoc =
+                    DailyRouteScheduler.getTargetLocation(
+                            bestStop.order);
+
+            double addedDistance =
+                    (bestCurrentLoc != null && bestTargetLoc != null)
+                            ? Util.calculateDistance(
+                            bestCurrentLoc,
+                            bestTargetLoc
+                    )
+                            : 0.0;
+
+            routeDistance.put(
+                    bestRoute,
+                    routeDistance.get(bestRoute) + addedDistance
+            );
+
+            routeStopsCount.put(
+                    bestRoute,
+                    routeStopsCount.get(bestRoute) + 1
+            );
 
             int sequence = courierSequences.get(bestRoute);
             bestStop.route = bestRoute;
@@ -143,7 +233,7 @@ public class GreedyRoutingStrategy implements RoutingStrategy {
             bestRoute.stops.add(bestStop);
 
             courierSequences.put(bestRoute, sequence + 1);
-            currentCourierLocations.put(bestRoute, DailyRouteScheduler.getTargetLocation(bestStop.order));
+            currentCourierLocations.put(bestRoute, bestTargetLoc);
             unassignedStops.remove(bestStop);
         }
 

@@ -15,7 +15,7 @@ public class RouteStop extends ControlledEntity {
 
     @InverseRelationShadowVariable(sourceVariableName = "stops")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "route_id", nullable = false)
+    @JoinColumn(name = "route_id")
     public Route route;
 
     @OneToOne
